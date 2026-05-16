@@ -1,0 +1,57 @@
+services:
+  db:
+    image: mariadb:10.6
+    container_name: ecopass_db
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+      MYSQL_DATABASE: ecopass_db
+      MYSQL_USER: ${DB_USER}
+      MYSQL_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - ./db:/var/lib/mysql
+      - ./db:/init:/docker-entrypoint-initdb.d
+    networks:
+      - ecopass_net
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    # No exponemos el puerto 3306 al exterior por seguridad
+
+  app:
+    build: ./app
+    container_name: ecopass_app
+    restart: always
+    environment:
+      DB_HOST: db
+      DB_NAME: ecopass_db
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - ./app:/var/www/html
+    networks:
+      - ecopass_net
+    depends_on:
+      - db
+
+  nginx:
+    image: nginx:alpine
+    container_name: ecopass_nginx
+    restart: always
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./app:/var/www/html
+      - ./nginx/conf.d:/etc/nginx/conf.d
+      - ./ssl:/etc/nginx/ssl
+    networks:
+      - ecopass_net
+    depends_on:
+      - app
+
+networks:
+  ecopass_net:
+    driver: bridge
